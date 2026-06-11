@@ -1,0 +1,225 @@
+import json
+import time
+import uuid
+import argparse
+from datetime import datetime, timezone
+
+import numpy as np
+from sklearn.datasets import load_breast_cancer, load_iris
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import f1_score, accuracy_score
+from sklearn.model_selection import train_test_split
+from sklearn.neural_network import MLPClassifier
+from sklearn.preprocessing import StandardScaler
+
+
+DATASETS = {
+    "breast_cancer": load_breast_cancer,
+    "iris": load_iris,
+}
+
+
+def load_dataset(name: str = "breast_cancer"):
+    if name not in DATASETS:
+        raise ValueError(f"Unknown dataset '{name}'. Choose from: {list(DATASETS)}")
+
+    raw = DATASETS[name]()
+    X_train, X_test, y_train, y_test = train_test_split(
+        raw.data, raw.target,
+        test_size=0.2,
+        random_state=42,
+        stratify=raw.target,
+    )
+
+    scaler = StandardScaler()
+    X_train = scaler.fit_transform(X_train)
+    X_test  = scaler.transform(X_test)
+
+    metadata = {
+        "dataset_name":  name,
+        "n_features":    raw.data.shape[1],
+        "n_classes":     len(np.unique(raw.target)),
+        "n_train":       len(X_train),
+        "n_test":        len(X_test),
+        "feature_names": list(raw.feature_names),
+        "class_names":   list(raw.target_names),
+    }
+    return X_train, X_test, y_train, y_test, metadata
+
+
+def run_logistic_regression(X_train, X_test, y_train, y_test, config: dict = None):
+    cfg = {"max_iter": 1000, "random_state": 42, "C": 1.0}
+    if config:
+        cfg.update(config)
+
+    t0 = time.perf_counter()
+    model = LogisticRegression(**cfg)
+    model.fit(X_train, y_train)
+    elapsed = time.perf_counter() - t0
+
+    y_pred = model.predict(X_test)
+    return {
+        "model_type":                "logistic_regression",
+        "config":                    cfg,
+        "f1_score":                  round(f1_score(y_test, y_pred, average="weighted"), 4),
+        "accuracy":                  round(accuracy_score(y_test, y_pred), 4),
+        "training_time_s":           round(elapsed, 4),
+        "loss_curve":                None,
+        "val_score_curve":           None,
+        "actual_epochs":             None,
+        "overfit_detected_at_epoch": None,
+    }
+
+
+def run_mlp_classifier(X_train, X_test, y_train, y_test, config: dict = None):
+    default_cfg = {
+        "hidden_layer_sizes":   (64, 32),
+        "max_iter":             200,
+        "learning_rate_init":   0.001,
+        "random_state":         42,
+        "early_stopping":       True,
+        "validation_fraction":  0.15,
+        "n_iter_no_change":     10,
+    }
+    if config:
+        default_cfg.update(config)
+
+    t0 = time.perf_counter()
+    model = MLPClassifier(**default_cfg)
+    model.fit(X_train, y_train)
+    elapsed = time.perf_counter() - t0
+
+    y_pred = model.predict(X_test)
+    loss_curve      = [round(x, 5) for x in model.loss_curve_]
+    val_score_curve = (
+        [round(x, 5) for x in model.validation_scores_]
+        if hasattr(model, "validation_scores_") else []
+    )
+
+    overfit_epoch = _detect_overfit(val_score_curve)
+
+    cfg_serialisable = dict(default_cfg)
+    cfg_serialisable["hidden_layer_sizes"] = list(default_cfg["hidden_layer_sizes"])
+
+    return {
+        "model_type":                "mlp_classifier",
+        "config":                    cfg_serialisable,
+        "f1_score":                  round(f1_score(y_test, y_pred, average="weighted"), 4),
+        "accuracy":                  round(accuracy_score(y_test, y_pred), 4),
+        "training_time_s":           round(elapsed, 4),
+        "loss_curve":                loss_curve,
+        "val_score_curve":           val_score_curve,
+        "actual_epochs":             model.n_iter_,
+        "overfit_detected_at_epoch": overfit_epoch,
+    }
+
+
+def _detect_overfit(val_scores: list, patience: int = 3) -> int | None:
+    if len(val_scores) < patience + 2:
+        return None
+    peak_idx = int(np.argmax(val_scores))
+    if peak_idx < len(val_scores) - patience:
+        tail = val_scores[peak_idx + 1 : peak_idx + 1 + patience]
+        if all(s < val_scores[peak_idx] for s in tail):
+            return peak_idx
+    return None
+
+
+def build_experiment_doc(
+    metrics:        dict,
+    problem_id:     str,
+    dataset_meta:   dict,
+    agent_reasoning: str = "Baseline run — no agent reasoning yet",
+    hypothesis_id:  str | None = None,
+    architecture_id: str | None = None,
+) -> dict:
+    return {
+        "run_id":              f"run_{uuid.uuid4().hex[:8]}",
+        "problem_id":          problem_id,
+        "architecture_id":     architecture_id,
+        "dataset":             dataset_meta,
+        "config":              metrics["config"],
+        "metrics": {
+            "f1_score":                  metrics["f1_score"],
+            "accuracy":                  metrics["accuracy"],
+            "val_loss_curve":            metrics["loss_curve"],
+            "val_score_curve":           metrics["val_score_curve"],
+            "overfit_detected_at_epoch": metrics["overfit_detected_at_epoch"],
+            "actual_epochs":             metrics["actual_epochs"],
+            "training_time_s":           metrics["training_time_s"],
+        },
+        "agent_reasoning":          agent_reasoning,
+        "spawned_by_hypothesis":    hypothesis_id,
+        "timestamp":                datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def _print_banner():
+    print()
+    print("  ╔══════════════════════════════════════════════════╗")
+    print("  ║      ML Experiment Navigator  ·  Day 1 Check     ║")
+    print("  ╚══════════════════════════════════════════════════╝")
+    print()
+
+
+def _print_result(label: str, metrics: dict):
+    overfit = metrics["overfit_detected_at_epoch"]
+    overfit_str = f"  overfit@epoch {overfit}" if overfit is not None else ""
+    epochs_str  = f"  {metrics['actual_epochs']} epochs" if metrics["actual_epochs"] else ""
+    print(f"  {label:<26}  F1={metrics['f1_score']}  acc={metrics['accuracy']}"
+          f"  {metrics['training_time_s']}s{epochs_str}{overfit_str}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="ML Experiment Navigator — baseline runner")
+    parser.add_argument("--dataset", default="breast_cancer", choices=list(DATASETS),
+                        help="Dataset to use (default: breast_cancer)")
+    parser.add_argument("--output",  default="day1_results.json",
+                        help="Where to write the MongoDB docs (default: day1_results.json)")
+    parser.add_argument("--no-save", action="store_true",
+                        help="Don't write output file, just print")
+    args = parser.parse_args()
+
+    _print_banner()
+
+    print(f"  [1/3] Loading dataset: {args.dataset}")
+    X_train, X_test, y_train, y_test, meta = load_dataset(args.dataset)
+    print(f"        {meta['n_train']} train  /  {meta['n_test']} test  "
+          f"·  {meta['n_features']} features  ·  {meta['n_classes']} classes\n")
+
+    problem_id = f"{args.dataset}_v1"
+
+    print("  [2/3] Running baseline experiments …")
+
+    lr_metrics  = run_logistic_regression(X_train, X_test, y_train, y_test)
+    mlp_metrics = run_mlp_classifier(X_train, X_test, y_train, y_test)
+
+    _print_result("Logistic Regression", lr_metrics)
+    _print_result("Shallow MLP (64→32)", mlp_metrics)
+    print()
+
+    lr_doc  = build_experiment_doc(lr_metrics,  problem_id, meta)
+    mlp_doc = build_experiment_doc(mlp_metrics, problem_id, meta)
+
+    if not args.no_save:
+        output = {
+            "generated_at":       datetime.now(timezone.utc).isoformat(),
+            "dataset":            args.dataset,
+            "ready_to_insert_to": "experiments",
+            "experiments":        [lr_doc, mlp_doc],
+        }
+        with open(args.output, "w") as f:
+            json.dump(output, f, indent=2)
+        print(f"  [3/3] Saved MongoDB docs → {args.output}")
+    else:
+        print("  [3/3] MongoDB documents (print only):")
+        print(json.dumps([lr_doc, mlp_doc], indent=2))
+
+    print()
+    print("  ✓  Day 1 complete. Next: wire build_experiment_doc() into")
+    print("     MongoDB via MCP on Day 2.")
+    print()
+
+
+if __name__ == "__main__":
+    main()
