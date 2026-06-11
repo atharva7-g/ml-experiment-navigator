@@ -124,7 +124,6 @@ def _detect_overfit(val_scores: list, patience: int = 3) -> int | None:
             return peak_idx
     return None
 
-
 def build_experiment_doc(
     metrics:        dict,
     problem_id:     str,
@@ -157,7 +156,7 @@ def build_experiment_doc(
 def _print_banner():
     print()
     print("  ╔══════════════════════════════════════════════════╗")
-    print("  ║      ML Experiment Navigator  ·  Day 1 Check     ║")
+    print("  ║           ML Experiment Navigator  ·  Check       ║")
     print("  ╚══════════════════════════════════════════════════╝")
     print()
 
@@ -174,8 +173,8 @@ def main():
     parser = argparse.ArgumentParser(description="ML Experiment Navigator — baseline runner")
     parser.add_argument("--dataset", default="breast_cancer", choices=list(DATASETS),
                         help="Dataset to use (default: breast_cancer)")
-    parser.add_argument("--output",  default="day1_results.json",
-                        help="Where to write the MongoDB docs (default: day1_results.json)")
+    parser.add_argument("--output",  default="experiment_results.json",
+                        help="Where to write the MongoDB docs (default: experiment_results.json)")
     parser.add_argument("--no-save", action="store_true",
                         help="Don't write output file, just print")
     args = parser.parse_args()
@@ -216,8 +215,7 @@ def main():
         print(json.dumps([lr_doc, mlp_doc], indent=2))
 
     print()
-    print("  ✓  Day 1 complete. Next: wire build_experiment_doc() into")
-    print("     MongoDB via MCP on Day 2.")
+    print("  ✓  Complete. Experiment documents are ready for MongoDB.")
     print()
 
 
