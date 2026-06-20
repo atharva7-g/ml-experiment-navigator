@@ -9,13 +9,11 @@ load_dotenv()
 
 
 class MongoNavigatorClient:
-
     def __init__(self):
         uri = os.environ.get("MONGODB_URI")
         if not uri:
             raise EnvironmentError(
                 "MONGODB_URI not set.\n"
-                "Copy .env.example → .env and fill in your Atlas connection string."
             )
         db_name = os.environ.get("MONGODB_DATABASE", "ml_navigator")
         self.client = MongoClient(uri, serverSelectionTimeoutMS=5000)
