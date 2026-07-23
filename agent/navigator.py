@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-import uuid
-from datetime import datetime, timezone
 
 from google import genai
 from google.genai import types
@@ -16,10 +14,13 @@ from runner.experiment_runner import (
     run_logistic_regression,
     run_mlp_classifier,
 )
+from schemas import Hypothesis
 
 load_dotenv()
 
 _data: dict = {}
+_mongo: MongoNavigatorClient | None = None
+
 
 def _get_data(dataset: str):
     if dataset not in _data:
@@ -67,14 +68,12 @@ def store_experiment(
         agent_reasoning=agent_reasoning,
         hypothesis_id=hypothesis_id,
     )
-    with MongoNavigatorClient() as mongo:
-        mongo.insert_experiment(doc)
+    _mongo.insert_experiment(doc)
     return {"run_id": doc["run_id"], "f1_score": metrics.get("f1_score"), "stored": True}
 
 
 def get_experiments(problem_id: str, limit: int = 5) -> list:
-    with MongoNavigatorClient() as mongo:
-        experiments = mongo.get_experiments(problem_id, limit)
+    experiments = _mongo.get_experiments(problem_id, limit)
 
     return [
         {
@@ -97,21 +96,14 @@ def store_hypothesis(
     hypothesis: str,
     spawned_from_run_id: str = None,
 ) -> dict:
-    hyp_id = f"hyp_{uuid.uuid4().hex[:8]}"
-    doc = {
-        "hypothesis_id":       hyp_id,
-        "problem_id":          problem_id,
-        "created_at":          datetime.now(timezone.utc).isoformat(),
-        "context":             context,
-        "hypothesis":          hypothesis,
-        "spawned_from_run":    spawned_from_run_id,
-        "experiments_spawned": [],
-        "outcome":             "pending",
-        "metric_improvement":  None,
-    }
-    with MongoNavigatorClient() as mongo:
-        mongo.insert_hypothesis(doc)
-    return {"hypothesis_id": hyp_id, "stored": True}
+    doc = Hypothesis(
+        problem_id=problem_id,
+        context=context,
+        hypothesis=hypothesis,
+        spawned_from_run=spawned_from_run_id,
+    )
+    _mongo.insert_hypothesis(doc.model_dump())
+    return {"hypothesis_id": doc.hypothesis_id, "stored": True}
 
 
 _SYSTEM_PROMPT = """You are Navigator, an expert ML research agent.
@@ -140,12 +132,15 @@ def run_agent(
     run_budget: int = 4,
     verbose: bool = True,
 ) -> dict:
+    global _mongo
+
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
         raise EnvironmentError("GEMINI_API_KEY not set in .env")
 
     problem_id = f"{dataset}_v1"
     client = genai.Client(api_key=api_key)
+    _mongo = MongoNavigatorClient()
 
     config = types.GenerateContentConfig(
         system_instruction=_SYSTEM_PROMPT,
@@ -167,56 +162,59 @@ def run_agent(
         print(f"  Navigator  ·  dataset={dataset}  ·  budget={run_budget}")
         print(f"{'═' * 60}")
 
-    response = chat.send_message(initial_message)
-    iteration = 0
+    try:
+        response = chat.send_message(initial_message)
+        iteration = 0
 
-    while iteration < run_budget * 8:
-        iteration += 1
+        while iteration < run_budget * 8:
+            iteration += 1
 
-        if verbose and response.text:
-            print(f"\n[Agent] {response.text.strip()}")
+            if verbose and response.text:
+                print(f"\n[Agent] {response.text.strip()}")
 
-        fn_calls = response.function_calls or []
+            fn_calls = response.function_calls or []
 
-        if not fn_calls:
-            break
+            if not fn_calls:
+                break
 
-        fn_response_parts = []
-        for fn_call in fn_calls:
-            name = fn_call.name
-            args = dict(fn_call.args) if fn_call.args else {}
+            fn_response_parts = []
+            for fn_call in fn_calls:
+                name = fn_call.name
+                args = dict(fn_call.args) if fn_call.args else {}
 
-            if verbose:
-                args_preview = ", ".join(f"{k}={repr(v)[:50]}" for k, v in args.items())
-                print(f"\n  ➜  {name}({args_preview})")
+                if verbose:
+                    args_preview = ", ".join(f"{k}={repr(v)[:50]}" for k, v in args.items())
+                    print(f"\n  ➜  {name}({args_preview})")
 
-            if name not in _TOOL_MAP:
-                result = {"error": f"Unknown tool: {name}"}
-            else:
-                try:
-                    result = _TOOL_MAP[name](**args)
-                except Exception as exc:
-                    result = {"error": str(exc)}
+                if name not in _TOOL_MAP:
+                    result = {"error": f"Unknown tool: {name}"}
+                else:
+                    try:
+                        result = _TOOL_MAP[name](**args)
+                    except Exception as exc:
+                        result = {"error": str(exc)}
 
-            if verbose:
-                print(f"  ←  {json.dumps(result, default=str)[:140]}")
+                if verbose:
+                    print(f"  ←  {json.dumps(result, default=str)[:140]}")
 
-            fn_response_parts.append(
-                types.Part(
-                    function_response=types.FunctionResponse(
-                        id=fn_call.id,
-                        name=name,
-                        response={"result": result},
+                fn_response_parts.append(
+                    types.Part(
+                        function_response=types.FunctionResponse(
+                            id=fn_call.id,
+                            name=name,
+                            response={"result": result},
+                        )
                     )
                 )
-            )
 
-        response = chat.send_message(fn_response_parts)
+            response = chat.send_message(fn_response_parts)
 
-    with MongoNavigatorClient() as mongo:
-        best       = mongo.get_best_experiment(problem_id)
-        count      = mongo.get_experiment_count(problem_id)
-        hypotheses = mongo.get_hypotheses(problem_id)
+        best       = _mongo.get_best_experiment(problem_id)
+        count      = _mongo.get_experiment_count(problem_id)
+        hypotheses = _mongo.get_hypotheses(problem_id)
+    finally:
+        _mongo.close()
+        _mongo = None
 
     summary = {
         "problem_id":           problem_id,

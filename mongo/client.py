@@ -73,6 +73,24 @@ class MongoNavigatorClient:
         self.db.reports.insert_one(doc)
         return str(doc.get("session_number", ""))
 
+    def insert_job(self, doc: dict) -> str:
+        self.db.jobs.insert_one(doc)
+        return doc["run_id"]
+
+    def update_job(self, run_id: str, updates: dict) -> None:
+        self.db.jobs.update_one({"run_id": run_id}, {"$set": updates})
+
+    def get_job(self, run_id: str) -> dict | None:
+        return self.db.jobs.find_one({"run_id": run_id}, {"_id": 0})
+
+    def list_jobs(self, limit: int = 20) -> list[dict]:
+        return list(
+            self.db.jobs
+            .find({}, {"_id": 0})
+            .sort("created_at", DESCENDING)
+            .limit(limit)
+        )
+
     def close(self):
         self.client.close()
 

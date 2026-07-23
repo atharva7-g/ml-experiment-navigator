@@ -1,6 +1,5 @@
 import json
 import time
-import uuid
 import argparse
 from datetime import datetime, timezone
 
@@ -11,6 +10,8 @@ from sklearn.metrics import f1_score, accuracy_score
 from sklearn.model_selection import train_test_split
 from sklearn.neural_network import MLPClassifier
 from sklearn.preprocessing import StandardScaler
+
+from schemas import DatasetMeta, ExperimentResult
 
 
 DATASETS = {
@@ -132,13 +133,12 @@ def build_experiment_doc(
     hypothesis_id:  str | None = None,
     architecture_id: str | None = None,
 ) -> dict:
-    return {
-        "run_id":              f"run_{uuid.uuid4().hex[:8]}",
-        "problem_id":          problem_id,
-        "architecture_id":     architecture_id,
-        "dataset":             dataset_meta,
-        "config":              metrics["config"],
-        "metrics": {
+    result = ExperimentResult(
+        problem_id=problem_id,
+        architecture_id=architecture_id,
+        dataset=DatasetMeta(**dataset_meta),
+        config=metrics["config"],
+        metrics={
             "f1_score":                  metrics["f1_score"],
             "accuracy":                  metrics["accuracy"],
             "val_loss_curve":            metrics["loss_curve"],
@@ -147,10 +147,10 @@ def build_experiment_doc(
             "actual_epochs":             metrics["actual_epochs"],
             "training_time_s":           metrics["training_time_s"],
         },
-        "agent_reasoning":          agent_reasoning,
-        "spawned_by_hypothesis":    hypothesis_id,
-        "timestamp":                datetime.now(timezone.utc).isoformat(),
-    }
+        agent_reasoning=agent_reasoning,
+        spawned_by_hypothesis=hypothesis_id,
+    )
+    return result.model_dump()
 
 
 def _print_banner():
