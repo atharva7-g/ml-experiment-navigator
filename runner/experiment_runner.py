@@ -4,19 +4,46 @@ import argparse
 from datetime import datetime, timezone
 
 import numpy as np
-from sklearn.datasets import load_breast_cancer, load_iris
+from sklearn.datasets import load_breast_cancer, load_iris, make_classification
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import f1_score, accuracy_score
 from sklearn.model_selection import train_test_split
 from sklearn.neural_network import MLPClassifier
 from sklearn.preprocessing import StandardScaler
+from sklearn.utils import Bunch
 
 from schemas import DatasetMeta, ExperimentResult
+
+
+def _load_hard_synthetic():
+    # Deliberately hard: overlapping classes, redundant/noisy features,
+    # label noise, and imbalance — meant to actually produce over/underfitting
+    # curves rather than the ~95%+ trivial separability of breast_cancer/iris.
+    X, y = make_classification(
+        n_samples=1500,
+        n_features=40,
+        n_informative=8,
+        n_redundant=12,
+        n_repeated=0,
+        n_classes=2,
+        n_clusters_per_class=3,
+        class_sep=0.6,
+        flip_y=0.08,
+        weights=[0.85, 0.15],
+        random_state=42,
+    )
+    return Bunch(
+        data=X,
+        target=y,
+        feature_names=[f"f{i}" for i in range(X.shape[1])],
+        target_names=["majority", "minority"],
+    )
 
 
 DATASETS = {
     "breast_cancer": load_breast_cancer,
     "iris": load_iris,
+    "hard_synthetic": _load_hard_synthetic,
 }
 
 

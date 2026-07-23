@@ -8,7 +8,7 @@ def main():
     parser = argparse.ArgumentParser(description="ML Experiment Navigator")
     parser.add_argument(
         "--dataset", default="breast_cancer",
-        choices=["breast_cancer", "iris"],
+        choices=["breast_cancer", "iris", "hard_synthetic"],
         help="Dataset to optimise on (default: breast_cancer)",
     )
     parser.add_argument(

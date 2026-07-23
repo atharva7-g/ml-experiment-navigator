@@ -31,6 +31,14 @@ def test_run_logistic_regression_produces_metrics():
     assert metrics["loss_curve"] is None
 
 
+def test_hard_synthetic_is_actually_hard():
+    X_train, X_test, y_train, y_test, meta = load_dataset("hard_synthetic")
+    assert meta["dataset_name"] == "hard_synthetic"
+    lr_metrics = run_logistic_regression(X_train, X_test, y_train, y_test)
+    # Trivial datasets (breast_cancer/iris) hit ~0.95+; this one shouldn't.
+    assert lr_metrics["f1_score"] < 0.9
+
+
 def test_run_mlp_classifier_produces_curves():
     X_train, X_test, y_train, y_test, _ = load_dataset("iris")
     metrics = run_mlp_classifier(

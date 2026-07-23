@@ -8,7 +8,7 @@ JobStatus = Literal["queued", "running", "completed", "failed"]
 
 
 class RunRequest(BaseModel):
-    dataset: Literal["breast_cancer", "iris"] = "breast_cancer"
+    dataset: Literal["breast_cancer", "iris", "hard_synthetic"] = "breast_cancer"
     run_budget: int = Field(default=4, gt=0, le=20)
 
 
