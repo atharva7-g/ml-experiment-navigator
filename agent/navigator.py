@@ -128,7 +128,7 @@ _TOOL_MAP = {fn.__name__: fn for fn in _TOOLS}
 
 
 def run_agent(
-    dataset: str = "breast_cancer",
+    dataset: str = "hard_synthetic",
     run_budget: int = 4,
     verbose: bool = True,
 ) -> dict:

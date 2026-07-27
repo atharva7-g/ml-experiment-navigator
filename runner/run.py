@@ -7,9 +7,9 @@ from agent.navigator import run_agent
 def main():
     parser = argparse.ArgumentParser(description="ML Experiment Navigator")
     parser.add_argument(
-        "--dataset", default="breast_cancer",
+        "--dataset", default="hard_synthetic",
         choices=["breast_cancer", "iris", "hard_synthetic"],
-        help="Dataset to optimise on (default: breast_cancer)",
+        help="Dataset to optimise on (default: hard_synthetic)",
     )
     parser.add_argument(
         "--budget", type=int, default=4,

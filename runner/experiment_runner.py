@@ -198,8 +198,8 @@ def _print_result(label: str, metrics: dict):
 
 def main():
     parser = argparse.ArgumentParser(description="ML Experiment Navigator — baseline runner")
-    parser.add_argument("--dataset", default="breast_cancer", choices=list(DATASETS),
-                        help="Dataset to use (default: breast_cancer)")
+    parser.add_argument("--dataset", default="hard_synthetic", choices=list(DATASETS),
+                        help="Dataset to use (default: hard_synthetic)")
     parser.add_argument("--output",  default="experiment_results.json",
                         help="Where to write the MongoDB docs (default: experiment_results.json)")
     parser.add_argument("--no-save", action="store_true",
