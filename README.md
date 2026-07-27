@@ -15,13 +15,14 @@ An AI-agent-driven ML experiment optimization system. Uses **Google Gemini** as 
 
 ## What's Implemented
 
-- **Day 1** — Project skeleton, sklearn experiment runner, cloud service setup (MongoDB Atlas, Gemini API)
-- **Day 2** — Agent loop with 4 tools (run/store experiment, get experiments, store hypothesis), MongoDB CRUD operations
-- **Day 3** — PyTorch code generation: `train_scaffold.py` (training harness) + `executor.py` (safe subprocess wrapper)
+- Project skeleton, sklearn experiment runner, cloud service setup (MongoDB Atlas, Gemini API)
+- Agent loop with 4 tools (run/store experiment, get experiments, store hypothesis), MongoDB CRUD operations
+- PyTorch code generation: `train_scaffold.py` (training harness) + `executor.py` (safe subprocess wrapper)
+- Pydantic schemas, dependency-injected Mongo client, async run API, tests, and CI
 
 ## What's Left
 
-- **Day 4** — Vector search: query past architecture patterns via Voyage AI embeddings + MongoDB Atlas Vector Search
-- **Day 5+** — Agent-generated `actions/` tools, experiment comparison UI, API server, hyperparameter optimization, model persistence, structured logging, tests, CI/CD
+- Vector search: query past architecture patterns via Voyage AI embeddings + MongoDB Atlas Vector Search
+- Agent-generated `actions/` tools, experiment comparison UI, hyperparameter optimization, model persistence, structured logging
 
 GitHub: https://github.com/atharva7-g/ml-experiment-navigator
