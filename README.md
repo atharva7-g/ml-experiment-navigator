@@ -13,6 +13,12 @@ An AI-agent-driven ML experiment optimization system. Uses **Google Gemini** as 
 
 ---
 
+## Stack
+
+The experiment runner trains `scikit-learn`'s `MLPClassifier`, not a deep learning framework. This is deliberate: sklearn gives fast, deterministic loss/validation curves per epoch, which is exactly what the agent needs to diagnose overfitting/underfitting reliably — no GPU, no framework overhead, no run-to-run noise from a training loop. A PyTorch backend (`runner/train_scaffold.py` + `runner/executor.py`) already exists as a natural extension path for agent-generated architectures beyond MLP.
+
+---
+
 ## What's Implemented
 
 - Project skeleton, sklearn experiment runner, cloud service setup (MongoDB Atlas, Gemini API)
