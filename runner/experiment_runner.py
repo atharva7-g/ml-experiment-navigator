@@ -142,6 +142,34 @@ def run_mlp_classifier(X_train, X_test, y_train, y_test, config: dict = None):
     }
 
 
+_PYTORCH_MLP_CODE = """
+import torch.nn as nn
+
+class GeneratedModel(nn.Module):
+    def __init__(self, n_features, n_classes):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(n_features, 64), nn.ReLU(),
+            nn.Linear(64, 32), nn.ReLU(),
+            nn.Linear(32, n_classes),
+        )
+
+    def forward(self, x):
+        return self.net(x)
+"""
+
+
+def run_pytorch_mlp(dataset: str, config: dict = None):
+    from runner.executor import execute_model_code
+    cfg = {"learning_rate": 0.001, "max_iter": 100, "batch_size": 32}
+    if config:
+        cfg.update(config)
+    result = execute_model_code(_PYTORCH_MLP_CODE, dataset=dataset, config=cfg)
+    if "error" in result:
+        raise RuntimeError(result["error"])
+    return result
+
+
 def _detect_overfit(val_scores: list, patience: int = 3) -> int | None:
     if len(val_scores) < patience + 2:
         return None
@@ -204,6 +232,8 @@ def main():
                         help="Where to write the MongoDB docs (default: experiment_results.json)")
     parser.add_argument("--no-save", action="store_true",
                         help="Don't write output file, just print")
+    parser.add_argument("--with-pytorch", action="store_true",
+                        help="Also run a PyTorch MLP baseline (64->32, via train_scaffold.py)")
     args = parser.parse_args()
 
     _print_banner()
@@ -222,24 +252,32 @@ def main():
 
     _print_result("Logistic Regression", lr_metrics)
     _print_result("Shallow MLP (64→32)", mlp_metrics)
-    print()
 
-    lr_doc  = build_experiment_doc(lr_metrics,  problem_id, meta)
-    mlp_doc = build_experiment_doc(mlp_metrics, problem_id, meta)
+    docs = [
+        build_experiment_doc(lr_metrics,  problem_id, meta),
+        build_experiment_doc(mlp_metrics, problem_id, meta),
+    ]
+
+    if args.with_pytorch:
+        pytorch_metrics = run_pytorch_mlp(args.dataset)
+        _print_result("PyTorch MLP (64→32)", pytorch_metrics)
+        docs.append(build_experiment_doc(pytorch_metrics, problem_id, meta))
+
+    print()
 
     if not args.no_save:
         output = {
             "generated_at":       datetime.now(timezone.utc).isoformat(),
             "dataset":            args.dataset,
             "ready_to_insert_to": "experiments",
-            "experiments":        [lr_doc, mlp_doc],
+            "experiments":        docs,
         }
         with open(args.output, "w") as f:
             json.dump(output, f, indent=2)
         print(f"  [3/3] Saved MongoDB docs → {args.output}")
     else:
         print("  [3/3] MongoDB documents (print only):")
-        print(json.dumps([lr_doc, mlp_doc], indent=2))
+        print(json.dumps(docs, indent=2))
 
     print()
     print("  ✓  Complete. Experiment documents are ready for MongoDB.")
