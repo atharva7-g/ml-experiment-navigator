@@ -57,8 +57,8 @@ def execute_model_code(
     config_json = json.dumps(config or {})
 
     cmd = [
-        "uv", "run", "python",
-        "runner/train_scaffold.py",
+        "uv", "run", "python", "-m",
+        "runner.train_scaffold",
         "--model-code", code_path,
         "--data", data_path,
         "--config", config_json,
