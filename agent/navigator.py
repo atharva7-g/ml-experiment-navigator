@@ -198,7 +198,7 @@ def run_agent(
         tools=_TOOLS,  # type: ignore[arg-type]  # genai stubs are invariant on list[Callable]
         automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
     )
-    chat = client.chats.create(model="gemini-2.5-flash", config=config)
+    chat = client.chats.create(model="gemini-3.5-flash", config=config)
 
     initial_message = (
         f"Optimise F1 on '{dataset}'. "

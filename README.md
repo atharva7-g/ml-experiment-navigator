@@ -6,7 +6,7 @@ An AI-agent-driven ML experiment optimization system. Uses **Google Gemini** as 
 
 ## How It Works
 
-1. **Agent loop** — Gemini 2.5 Flash selects model architectures, runs experiments, and diagnoses failure modes from loss curves
+1. **Agent loop** — Gemini 3.5 Flash selects model architectures, runs experiments, and diagnoses failure modes from loss curves
 2. **Experiment runner** — Supports sklearn baselines (LogisticRegression, MLP) and agent-generated PyTorch models
 3. **MongoDB storage** — Every experiment, hypothesis, and architecture pattern is persisted in Atlas with full metadata
 4. **Hypothesis tracking** — The agent stores its reasoning and links follow-up experiments to prior hypotheses
