@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 
-from mongo.client import MongoNavigatorClient
 from api.jobs import (
+    cancel_job,
     create_job,
     execute_run,
     get_job,
@@ -12,6 +12,7 @@ from api.jobs import (
     try_acquire_run_slot,
 )
 from api.schemas import RunCreated, RunRequest, RunStatus
+from mongo.client import MongoNavigatorClient
 
 app = FastAPI(title="ML Experiment Navigator API")
 
@@ -50,6 +51,19 @@ def get_run(run_id: str):
     if job is None:
         raise HTTPException(status_code=404, detail="Run not found")
     return job
+
+
+@app.post("/runs/{run_id}/cancel", response_model=RunStatus)
+def cancel_run(run_id: str):
+    outcome = cancel_job(run_id)
+    if not outcome["ok"]:
+        if outcome["reason"] == "not_found":
+            raise HTTPException(status_code=404, detail="Run not found")
+        raise HTTPException(
+            status_code=409,
+            detail=f"Run is '{outcome['status']}' and can no longer be cancelled",
+        )
+    return get_job(run_id)
 
 
 @app.get("/runs/{run_id}/experiments")

@@ -19,6 +19,28 @@ dependencies = [
 [dependency-groups]
 dev = [
     "mongomock>=4.3.0",
+    "mypy>=1.14.0",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
+    "ruff>=0.9.0",
 ]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[tool.mypy]
+python_version = "3.14"
+ignore_missing_imports = true
+check_untyped_defs = true
+implicit_optional = true
+
+[[tool.mypy.overrides]]
+# Negative-path tests deliberately pass invalid literals to check validation
+# errors, and mongomock's stubs don't line up with pymongo's — both are
+# test-only noise, not real type bugs.
+module = "tests.*"
+disable_error_code = ["arg-type", "var-annotated"]

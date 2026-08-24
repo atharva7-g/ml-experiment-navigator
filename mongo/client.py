@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 
 from dotenv import load_dotenv
-from pymongo import MongoClient, DESCENDING
+from pymongo import DESCENDING, MongoClient
 
 load_dotenv()
 
@@ -12,11 +12,11 @@ class MongoNavigatorClient:
     def __init__(self):
         uri = os.environ.get("MONGODB_URI")
         if not uri:
-            raise EnvironmentError(
+            raise OSError(
                 "MONGODB_URI not set.\n"
             )
         db_name = os.environ.get("MONGODB_DATABASE", "ml_navigator")
-        self.client = MongoClient(uri, serverSelectionTimeoutMS=5000)
+        self.client: MongoClient = MongoClient(uri, serverSelectionTimeoutMS=5000)
         self.db = self.client[db_name]
         self.client.admin.command("ping")
 
@@ -45,6 +45,12 @@ class MongoNavigatorClient:
 
     def get_experiment_count(self, problem_id: str) -> int:
         return self.db.experiments.count_documents({"problem_id": problem_id})
+
+    def get_experiments_by_ids(self, run_ids: list[str]) -> list[dict]:
+        return list(
+            self.db.experiments
+            .find({"run_id": {"$in": run_ids}}, {"_id": 0})
+        )
 
     def insert_hypothesis(self, doc: dict) -> str:
         self.db.hypotheses.insert_one(doc)

@@ -1,9 +1,9 @@
 from runner.experiment_runner import (
+    _detect_overfit,
     build_experiment_doc,
     load_dataset,
     run_logistic_regression,
     run_mlp_classifier,
-    _detect_overfit,
 )
 
 

@@ -45,6 +45,25 @@ def test_insert_and_get_hypotheses(mongo):
     assert hyps[0]["hypothesis_id"] == "h1"
 
 
+def test_get_experiments_by_ids(mongo):
+    mongo.insert_experiment({"run_id": "a", "problem_id": "p1", "timestamp": "t1",
+                              "metrics": {"f1_score": 0.7}})
+    mongo.insert_experiment({"run_id": "b", "problem_id": "p1", "timestamp": "t2",
+                              "metrics": {"f1_score": 0.95}})
+    mongo.insert_experiment({"run_id": "c", "problem_id": "p1", "timestamp": "t3",
+                              "metrics": {"f1_score": 0.1}})
+
+    results = mongo.get_experiments_by_ids(["a", "b"])
+    assert {r["run_id"] for r in results} == {"a", "b"}
+
+
+def test_get_experiments_by_ids_missing(mongo):
+    mongo.insert_experiment({"run_id": "a", "problem_id": "p1", "timestamp": "t1",
+                              "metrics": {"f1_score": 0.7}})
+    results = mongo.get_experiments_by_ids(["a", "does-not-exist"])
+    assert [r["run_id"] for r in results] == ["a"]
+
+
 def test_missing_uri_raises(monkeypatch):
     monkeypatch.delenv("MONGODB_URI", raising=False)
     with pytest.raises(EnvironmentError):

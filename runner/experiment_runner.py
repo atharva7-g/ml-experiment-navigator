@@ -1,12 +1,12 @@
+import argparse
 import json
 import time
-import argparse
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import numpy as np
 from sklearn.datasets import load_breast_cancer, load_iris, make_classification
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import f1_score, accuracy_score
+from sklearn.metrics import accuracy_score, f1_score
 from sklearn.model_selection import train_test_split
 from sklearn.neural_network import MLPClassifier
 from sklearn.preprocessing import StandardScaler
@@ -126,8 +126,10 @@ def run_mlp_classifier(X_train, X_test, y_train, y_test, config: dict = None):
 
     overfit_epoch = _detect_overfit(val_score_curve)
 
-    cfg_serialisable = dict(default_cfg)
-    cfg_serialisable["hidden_layer_sizes"] = list(default_cfg["hidden_layer_sizes"])
+    cfg_serialisable: dict = dict(default_cfg)
+    # default_cfg is a heterogeneous dict, so mypy widens its values to
+    # object; the value here is always the (int, int) tuple set above.
+    cfg_serialisable["hidden_layer_sizes"] = list(default_cfg["hidden_layer_sizes"])  # type: ignore[call-overload]
 
     return {
         "model_type":                "mlp_classifier",
@@ -267,7 +269,7 @@ def main():
 
     if not args.no_save:
         output = {
-            "generated_at":       datetime.now(timezone.utc).isoformat(),
+            "generated_at":       datetime.now(UTC).isoformat(),
             "dataset":            args.dataset,
             "ready_to_insert_to": "experiments",
             "experiments":        docs,

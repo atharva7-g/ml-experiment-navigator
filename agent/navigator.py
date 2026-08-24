@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Callable
 
+from dotenv import load_dotenv
 from google import genai
 from google.genai import types
-from dotenv import load_dotenv
 
 from mongo.client import MongoNavigatorClient
 from runner.experiment_runner import (
@@ -26,6 +27,15 @@ def _get_data(dataset: str):
     if dataset not in _data:
         _data[dataset] = load_dataset(dataset)
     return _data[dataset]
+
+
+def _get_mongo() -> MongoNavigatorClient:
+    """Tool functions only run inside run_agent's try block, where _mongo is
+    always set — this just turns a silent None-attribute crash into a clear
+    error if that invariant is ever broken."""
+    if _mongo is None:
+        raise RuntimeError("Mongo client not initialised — call run_agent() first.")
+    return _mongo
 
 
 def run_experiment(
@@ -68,12 +78,12 @@ def store_experiment(
         agent_reasoning=agent_reasoning,
         hypothesis_id=hypothesis_id,
     )
-    _mongo.insert_experiment(doc)
+    _get_mongo().insert_experiment(doc)
     return {"run_id": doc["run_id"], "f1_score": metrics.get("f1_score"), "stored": True}
 
 
 def get_experiments(problem_id: str, limit: int = 5) -> list:
-    experiments = _mongo.get_experiments(problem_id, limit)
+    experiments = _get_mongo().get_experiments(problem_id, limit)
 
     return [
         {
@@ -90,6 +100,37 @@ def get_experiments(problem_id: str, limit: int = 5) -> list:
     ]
 
 
+def compare_experiments(run_ids: list[str]) -> dict:
+    """Fetch several past experiments by run_id and diff their configs/metrics.
+
+    Lets the agent reason about *why* one run beat another instead of only
+    seeing the most recent N runs in isolation.
+    """
+    experiments = _get_mongo().get_experiments_by_ids(run_ids)
+    if not experiments:
+        return {"error": "No experiments found for the given run_ids."}
+
+    rows = [
+        {
+            "run_id":            e.get("run_id"),
+            "model_type":        (e.get("config") or {}).get("model_type", "mlp"),
+            "hidden_layers":     (e.get("config") or {}).get("hidden_layer_sizes"),
+            "learning_rate":     (e.get("config") or {}).get("learning_rate"),
+            "f1_score":          (e.get("metrics") or {}).get("f1_score"),
+            "overfit_epoch":     (e.get("metrics") or {}).get("overfit_detected_at_epoch"),
+        }
+        for e in experiments
+    ]
+    best = max(rows, key=lambda r: r["f1_score"] or -1)
+
+    return {
+        "runs":            rows,
+        "best_run_id":     best["run_id"],
+        "best_f1":         best["f1_score"],
+        "missing_run_ids": [rid for rid in run_ids if rid not in {r["run_id"] for r in rows}],
+    }
+
+
 def store_hypothesis(
     problem_id: str,
     context: str,
@@ -102,7 +143,7 @@ def store_hypothesis(
         hypothesis=hypothesis,
         spawned_from_run=spawned_from_run_id,
     )
-    _mongo.insert_hypothesis(doc.model_dump())
+    _get_mongo().insert_hypothesis(doc.model_dump())
     return {"hypothesis_id": doc.hypothesis_id, "stored": True}
 
 
@@ -112,19 +153,29 @@ Your mission: maximise F1 score on a dataset within the run budget.
 After every experiment:
 1. Store it immediately (store_experiment) with a clear reasoning string.
 2. Diagnose the failure mode from the loss curve:
-   - val loss rises while train loss falls → overfitting → add dropout, reduce depth, or shrink hidden sizes
+   - val loss rises while train loss falls → overfitting → add dropout,
+     reduce depth, or shrink hidden sizes
    - both losses plateau high → underfitting → increase depth or width
    - loss oscillates or spikes → lr too high → try 0.0001
    - good loss but mediocre F1 → possible class imbalance, note it
 3. Store a hypothesis (store_hypothesis) for the next experiment.
 4. Run the next experiment based on that hypothesis.
 
+If two or more past runs look close in F1, call compare_experiments with
+their run_ids before deciding what to try next — don't guess from memory.
+
 Be concise: one sentence diagnosis, one sentence hypothesis per step.
 Always call store_experiment immediately after run_experiment."""
 
 
-_TOOLS = [run_experiment, store_experiment, get_experiments, store_hypothesis]
-_TOOL_MAP = {fn.__name__: fn for fn in _TOOLS}
+_TOOLS = [
+    run_experiment,
+    store_experiment,
+    get_experiments,
+    compare_experiments,
+    store_hypothesis,
+]
+_TOOL_MAP: dict[str, Callable[..., dict]] = {fn.__name__: fn for fn in _TOOLS}  # type: ignore[misc]
 
 
 def run_agent(
@@ -136,7 +187,7 @@ def run_agent(
 
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
-        raise EnvironmentError("GEMINI_API_KEY not set in .env")
+        raise OSError("GEMINI_API_KEY not set in .env")
 
     problem_id = f"{dataset}_v1"
     client = genai.Client(api_key=api_key)
@@ -144,7 +195,7 @@ def run_agent(
 
     config = types.GenerateContentConfig(
         system_instruction=_SYSTEM_PROMPT,
-        tools=_TOOLS,
+        tools=_TOOLS,  # type: ignore[arg-type]  # genai stubs are invariant on list[Callable]
         automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
     )
     chat = client.chats.create(model="gemini-2.5-flash", config=config)
@@ -227,7 +278,7 @@ def run_agent(
 
     if verbose:
         print(f"\n{'─' * 60}")
-        print(f"  Session complete")
+        print("  Session complete")
         print(f"  Experiments in MongoDB : {count}")
         print(f"  Best F1                : {summary['best_f1']}")
         print(f"  Hypotheses stored      : {len(hypotheses)}")

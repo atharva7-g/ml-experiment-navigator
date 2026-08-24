@@ -79,3 +79,35 @@ def test_concurrent_run_returns_409(client, monkeypatch):
 def test_invalid_run_budget_rejected(client):
     resp = client.post("/runs", json={"dataset": "iris", "run_budget": -1})
     assert resp.status_code == 422
+
+
+def test_cancel_unknown_run_404(client):
+    resp = client.post("/runs/does-not-exist/cancel")
+    assert resp.status_code == 404
+
+
+def test_cancel_queued_run(client, monkeypatch):
+    # Stand in for a background task that hasn't picked the job up yet, so
+    # it's still "queued" when we try to cancel it.
+    monkeypatch.setattr("api.main.execute_run", lambda *a, **k: None)
+
+    resp = client.post("/runs", json={"dataset": "iris", "run_budget": 1})
+    run_id = resp.json()["run_id"]
+
+    cancel_resp = client.post(f"/runs/{run_id}/cancel")
+    assert cancel_resp.status_code == 200
+    assert cancel_resp.json()["status"] == "cancelled"
+
+
+def test_cancel_completed_run_returns_409(client, monkeypatch):
+    def fake_run_agent(dataset, run_budget, verbose=False):
+        return {"problem_id": f"{dataset}_v1", "total_experiments": 1, "best_f1": 0.9,
+                "best_run_id": "run_abc", "best_reasoning": "test", "hypotheses_generated": 1}
+
+    monkeypatch.setattr("api.jobs.run_agent", fake_run_agent)
+
+    resp = client.post("/runs", json={"dataset": "iris", "run_budget": 1})
+    run_id = resp.json()["run_id"]  # already completed by the time we get here
+
+    cancel_resp = client.post(f"/runs/{run_id}/cancel")
+    assert cancel_resp.status_code == 409
